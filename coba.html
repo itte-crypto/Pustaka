@@ -495,7 +495,7 @@ function imgFail(i){const d=document.createElement('div');d.className='ph';
  i.replaceWith(d)}
 const prep=b=>{const im={cover:'img/'+b.slug+'/cover.webp'};b.pages.forEach((p,i)=>im['s'+(i+1)]='img/'+b.slug+'/s'+(i+1)+'.webp');
  return {...b,_s:(b.title+' '+(b.en||'')+' '+b.attr+' '+(b.meta?[b.meta.seri,b.meta.kode,b.meta.tempat,(b.meta.subject||[]).join(' '),cuOf(b).join(' '),b.meta.lp].join(' '):'')+' '+b.pages.map(p=>(p.id||[]).concat(p.en||[]).join(' ')).join(' ')).toLowerCase().replace(/\*/g,''),title:esc(b.title),en:esc(b.en||''),imgs:im,pages:b.pages.map(p=>({...p,ill:p.ill?esc(p.ill):'',ch:p.ch&&[esc(p.ch[0]),p.ch[1]?esc(p.ch[1]):''],id:(p.id||[]).map(x=>inl(x)),en:(p.en||[]).map(x=>inl(x))}))}};
-function load(d){ui();KNS=d.kn||{};PROF=d.profil||{};BOOKS=d.books.map(prep);ui();$('#upd').textContent=d.updated?'Diperbarui '+d.updated:'';shelf();route()}
+function load(d){ui();KNS=d.kn||{};PROF=d.profil||{};BOOKS=d.books.map(prep);ui();$('#upd').textContent=d.updated?'Diperbarui '+d.updated:'';shelf();route();setTimeout(()=>cekGambar(),1200)}
 const NX={en:'bi',bi:'id',id:'en'},warmed={};
 const UI={start:['Start reading ›','Mulai membaca ›'],end:['The End','Tamat'],again:['Read again','Baca lagi'],shelf:['Bookshelf','Rak buku'],cover:['Cover','Sampul'],pages:['pages','halaman'],soon:['Illustration coming soon','Gambar segera hadir'],phase:['Phase','Fase'],all:['All','Semua'],search:['Search title, story or learner profile…','Cari judul, cerita, atau learner profile…'],byP:['By phase','Per fase'],byL:['By learner profile','Per learner profile'],none:['No stories match.','Tidak ada cerita yang cocok.'],teacher:['Teacher','Guru'],pg:['Teacher guide','Panduan Guru'],kn:['Kartu Nilai','Kartu Nilai'],iok:['Images ready','Gambar siap'],ipart:['Images partial','Gambar sebagian'],ino:['No images yet','Gambar belum'],iall:['All','Semua'],ilab:['Illustrations','Gambar'],pf:['Profil','Profil'],by:['Written by ','Ditulis oleh '],title:['Stories from Kampung Teduh','Cerita dari Kampung Teduh'],sub:['Cerita dari Kampung Teduh','Stories from Kampung Teduh'],seri:['Series','Seri'],byS:['By series','Per seri'],cek:['Check images','Cek gambar'],subj:['Subject','Subject'],cuph:['CU code, e.g. P3.S1','Kode CU, mis. P3.S1'],ttl2:['Kampung Teduh Library','Pustaka Kampung Teduh'],sub2:['Kampung Teduh · Lingkar Tujuh','Kampung Teduh · Lingkar Tujuh']};
 const U=k=>UI[k][lang==='id'?1:0];
@@ -514,24 +514,27 @@ const LEAF='<svg viewBox="0 0 24 24" fill="none" stroke="#FBF6EC" stroke-width="
 const au=()=>{if(!AUTHOR)return '';const e='Written by '+esc(AUTHOR)+(AUTHOR_NOTE[0]?', '+AUTHOR_NOTE[0]:''),i='Ditulis oleh '+esc(AUTHOR)+(AUTHOR_NOTE[1]?', '+AUTHOR_NOTE[1]:'');
  return '<div class="au">'+(lang==='id'?'<b>'+i+'</b>':lang==='en'?'<b>'+e+'</b>':'<b>'+e+'</b><i>'+i+'</i>')+'</div>'};
 const cuOf=b=>{const c=(b.meta&&b.meta.cu)||{};return (c.jangkar||[]).concat(c.pendukung||[])};
-let IC={},CHK='';try{IC=JSON.parse(sessionStorage.getItem('kt-imgchk')||'{}')}catch(e){}
+let IC={},CHK='';try{const c=JSON.parse(localStorage.getItem('kt-imgchk')||'null');if(c&&c.t>Date.now()-12*3600e3)IC=c.r||{}}catch(e){}
 /* Kotak data guru di Kartu Guru (seri, CU, indikator LP, ukuran cetak). Tidak pernah tampil di halaman cerita anak. */
 function metaBox(b){const m=b.meta||{},c=m.cu||{};if(!m.seri&&!m.lp&&!cuOf(b).length)return '';
  const r=(k,v,w)=>v?'<div'+(w?' class="w"':'')+'><dt>'+k+'</dt><dd>'+esc(v)+'</dd></div>':'';
  return '<dl class="mt" style="--fc:'+FC[b.fase]+'">'+r('Seri',m.seri)+r('Kode',m.kode)+r('Tempat',m.tempat)+r('Ukuran cetak',m.ukuran)+r('Subject',(m.subject||[]).join(', '),1)+r('CU jangkar',(c.jangkar||[]).join(', '))+r('CU pendukung',(c.pendukung||[]).join(', '))+r('Tema transdisipliner',m.tema,1)+r('Indikator learner profile',m.lp,1)+'</dl>'}
-async function cekGambar(){if(CHK)return;const L=[],R={};
- BOOKS.forEach(b=>{R[b.slug]={n:0,t:b.pages.length+1};L.push([b.slug,b.imgs.cover]);b.pages.forEach((p,i)=>L.push([b.slug,b.imgs['s'+(i+1)]]))});
+/* Cek gambar: HEAD ke img/<slug>/cover.webp dan s1..sN.webp, 4 permintaan sekaligus, hasil disimpan 12 jam.
+   Otomatis berjalan di latar saat rak dibuka (hanya buku yang belum dicek); tombol Cek gambar mengulang semuanya. */
+async function cekGambar(all){if(CHK)return;const L=[],R={...IC};
+ const todo=BOOKS.filter(b=>all||!IC[b.slug]||IC[b.slug].t!==b.pages.length+1);if(!todo.length)return;
+ todo.forEach(b=>{R[b.slug]={n:0,t:b.pages.length+1};L.push([b.slug,b.imgs.cover]);b.pages.forEach((p,i)=>L.push([b.slug,b.imgs['s'+(i+1)]]))});
  let i=0,d=0;CHK='0%';shelf();
  const w=async()=>{while(i<L.length){const [sl,u]=L[i++];try{const r=await fetch(u,{method:'HEAD',cache:'no-cache'});if(r.ok)R[sl].n++}catch(e){}
   d++;if(d%25===0){CHK=Math.round(d/L.length*100)+'%';const x=$('#fI [data-k]');if(x)x.textContent=U('cek')+' '+CHK}}};
- await Promise.all(Array.from({length:8},w));IC=R;CHK='';try{sessionStorage.setItem('kt-imgchk',JSON.stringify(R))}catch(e){}shelf()}
+ await Promise.all(Array.from({length:4},w));IC=R;CHK='';try{localStorage.setItem('kt-imgchk',JSON.stringify({t:Date.now(),r:R}))}catch(e){}if(!$('#home').hidden)shelf()}
 const tt=b=>lang==='id'?[b.title,b.en]:[b.en||b.title,b.title];
-const imgChip=b=>{const t=imgSt(b),c=IC[b.slug],n=c&&t==='sebagian'?' '+c.n+'/'+c.t:'';return '<span class="chip im '+(t==='siap'?'ok':t==='sebagian'?'part':'no')+'">'+(t==='siap'?'✓ '+U('iok'):t==='sebagian'?'◐ '+U('ipart')+n:'○ '+U('ino'))+'</span>'};
+const imgChip=b=>{const t=imgSt(b),c=IC[b.slug],n=c&&t==='sebagian'?' '+c.n+'/'+c.t:'';if(!t)return '';return '<span class="chip im '+(t==='siap'?'ok':t==='sebagian'?'part':'no')+'">'+(t==='siap'?'✓ '+U('iok'):t==='sebagian'?'◐ '+U('ipart')+n:'○ '+U('ino'))+'</span>'};
 const chips=(b,s)=>'<div class="chips"><span class="chip a ph1" style="background:'+FC[b.fase]+';color:'+(b.fase>2?'#fff':'#1F2A24')+'">'+PH(b.fase)+'</span><span class="chip">'+b.attr+'</span>'+(s?imgChip(b):'')+(s&&F.cu?cuOf(b).filter(c=>c.toUpperCase().startsWith(F.cu.trim().toUpperCase())).map(c=>'<span class="chip cu">'+esc(c)+'</span>').join(''):'')+'</div>';
 const chh=c=>{const n=(/(\d+)/.exec(un(c[0]))||/(\d+)/.exec(un(c[1]||''))||[])[1]||'',st=t=>String(t||'').replace(/^(Bab|Chapter)\s*\d+\s*[—–-]\s*/i,''),en=st(c[1]),e=lang!=='id'&&en;
  return '<div class="ch"><span class="cl">'+(e?'CHAPTER':'BAB')+(n?' '+n:'')+'</span><b>'+(e?en:st(c[0]))+'</b>'+(lang==='bi'&&e?'<em>'+c[0]+'</em>':'')+'</div>'};
 const F={q:'',fase:0,lp:'',by:'fase',img:'',seri:'',subj:'',cu:''};
-const imgSt=b=>{const c=IC[b.slug];if(c)return c.n>=c.t?'siap':c.n?'sebagian':'belum';return b.img||'belum'};
+const imgSt=b=>{const c=IC[b.slug];if(c)return c.n>=c.t?'siap':c.n?'sebagian':'belum';return ['siap','sebagian','belum'].includes(b.img)?b.img:''};
 function ui(){document.documentElement.lang=lang==='id'?'id':'en';
  $('#home h2').textContent=U('title');document.title=U('title');$('#home .sub').textContent=U('sub');$('#q').placeholder=U('search');
  $('#by [data-b=fase]').textContent=U('byP');$('#by [data-b=lp]').textContent=U('byL');$('#by [data-b=seri]').textContent=U('byS');const cq=$('#cuq');if(cq)cq.placeholder=U('cuph');
@@ -549,7 +552,7 @@ function shelf(){
  if(SJ.length)$('#fJ').innerHTML='<span class="flab">'+U('subj')+'</span><button class="fb'+(F.subj?'':' on')+'" data-j="">'+U('all')+'</button>'+SUBJ.filter(x=>SJ.includes(x)).concat(SJ.filter(x=>!SUBJ.includes(x))).map(x=>'<button class="fb'+(F.subj===x?' on':'')+'" data-j="'+esc(x)+'">'+esc(x)+'</button>').join('');
  $('#fC').hidden=!hasCU;
  if(hasCU&&!$('#cuq')){$('#fC').innerHTML='<span class="flab">CU</span><input id="cuq" type="search" list="cul" autocomplete="off" aria-label="CU" placeholder="'+U('cuph')+'"><datalist id="cul">'+[...new Set(BOOKS.flatMap(cuOf))].sort().map(c=>'<option value="'+esc(c)+'">').join('')+'</datalist>';$('#cuq').value=F.cu}
- const cnt={siap:0,sebagian:0,belum:0};BOOKS.forEach(b=>cnt[imgSt(b)]++);
+ const cnt={siap:0,sebagian:0,belum:0};BOOKS.forEach(b=>{const t=imgSt(b);if(t)cnt[t]++});
  $('#fI').innerHTML='<span class="flab">'+U('ilab')+'</span><button class="fb'+(F.img?'':' on')+'" data-i="">'+U('iall')+'</button>'+['siap','sebagian','belum'].map(k=>'<button class="fb'+(F.img===k?' on':'')+'" data-i="'+k+'">'+U({siap:'iok',sebagian:'ipart',belum:'ino'}[k])+' <small>'+cnt[k]+'</small></button>').join('')+'<button class="fb ck" data-k="1"'+(CHK?' disabled':'')+'>'+U('cek')+(CHK?' '+CHK:'')+'</button>';
  document.querySelectorAll('#by button').forEach(x=>x.classList.toggle('on',x.dataset.b===F.by));
  const L=BOOKS.filter(b=>(!F.seri||seri(b)===F.seri)&&(!F.fase||b.fase===F.fase)&&(!F.lp||b.attr===F.lp)&&(!F.subj||((b.meta&&b.meta.subject)||[]).includes(F.subj))&&(!cu||cuOf(b).some(c=>c.toUpperCase().startsWith(cu)))&&(!F.img||imgSt(b)===F.img)&&(!q||b._s.includes(q)));
@@ -566,7 +569,7 @@ $('#fS').onclick=e=>{const b=e.target.closest('[data-s]');if(b){F.seri=b.dataset
 $('#fJ').onclick=e=>{const b=e.target.closest('[data-j]');if(b){F.subj=b.dataset.j;shelf()}};
 $('#fC').oninput=e=>{if(e.target.id==='cuq'){F.cu=e.target.value;shelf()}};
 $('#fF').onclick=e=>{const b=e.target.closest('[data-f]');if(b){F.fase=+b.dataset.f;shelf()}};
-$('#fI').onclick=e=>{if(e.target.closest('[data-k]')){cekGambar();return}const b=e.target.closest('[data-i]');if(b){F.img=b.dataset.i;shelf()}};
+$('#fI').onclick=e=>{if(e.target.closest('[data-k]')){cekGambar(true);return}const b=e.target.closest('[data-i]');if(b){F.img=b.dataset.i;shelf()}};
 $('#fL').onclick=e=>{const b=e.target.closest('[data-l]');if(b&&!b.disabled){F.lp=b.dataset.l;shelf()}};
 $('#by').onclick=e=>{const b=e.target.closest('[data-b]');if(b){F.by=b.dataset.b;shelf()}};
 $('#q').oninput=e=>{F.q=e.target.value;shelf()};
